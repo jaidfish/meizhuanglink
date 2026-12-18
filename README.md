@@ -2,9 +2,9 @@
 
 little paper plugin i made for a small minecraft server
 
-connects to a discord bot with jda and
-- send messages on player leave / join
-- persistent status message showing a list of currently online players
+connects to a discord bot with jda and:
+- sends messages on player leave / join
+- creates persistent status message showing a list of currently online players
 
 works on 26.3 paper, untested on anything else!
 
