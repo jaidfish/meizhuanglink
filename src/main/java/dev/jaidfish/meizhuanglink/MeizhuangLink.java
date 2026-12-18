@@ -3,6 +3,7 @@ package dev.jaidfish.meizhuanglink;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
+import net.dv8tion.jda.api.entities.channel.concrete.VoiceChannel;
 import net.dv8tion.jda.api.events.session.ReadyEvent;
 import net.dv8tion.jda.api.exceptions.ErrorResponseException;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
@@ -17,8 +18,20 @@ import org.bukkit.plugin.java.JavaPlugin;
 public class MeizhuangLink extends JavaPlugin implements Listener {
     private JDA jda;
 
+    // need to store these to minimize discord channel rename rate limits :[
+    // 2 renames allowed every 10 mins (observed limit)
+    private long lastRename = 0;
+    private long previousRename = 0;
+    private int lastPlayerCount = 0;
+
+    private static final long FIVE_MINUTES = 305_000L;
+    private static final long TEN_MINUTES = 610_000L;
+
     private void sendNotification(String message) {
+        // only execute if config entry isnt empty
         String channelId = getConfig().getString("discord.notifications-channel-id");
+        if (channelId == null || channelId.isBlank()) return;
+
         TextChannel channel = jda.getTextChannelById(channelId);
         if (channel == null) {
             getLogger().warning("notifications channel is null!");
@@ -28,6 +41,10 @@ public class MeizhuangLink extends JavaPlugin implements Listener {
     }
 
     private void updatePlayerList() {
+        // only execute if config entry isnt empty
+        String channelId = getConfig().getString("discord.status-channel-id");
+        if (channelId == null || channelId.isBlank()) return;
+
         StringBuilder builder = new StringBuilder();
         builder.append("**players currently online:** ")
                 .append(getServer().getOnlinePlayers().size())
@@ -39,7 +56,6 @@ public class MeizhuangLink extends JavaPlugin implements Listener {
         }
         String message = builder.toString();
 
-        String channelId = getConfig().getString("discord.status-channel-id");
         TextChannel channel = jda.getTextChannelById(channelId);
         if (channel == null) {
             getLogger().warning("status channel is null!");
@@ -67,7 +83,45 @@ public class MeizhuangLink extends JavaPlugin implements Listener {
                 });
             }
         }
+    }
 
+    private void updateVoiceChannel() {
+        // only execute if config entry isnt empty
+        String channelId = getConfig().getString("discord.voice-channel-id");
+        if (channelId == null || channelId.isBlank()) return;
+
+        int playerCount = getServer().getOnlinePlayers().size();
+        int maxPlayers = getServer().getMaxPlayers();
+        String message = "players currently online: " + playerCount + "/" + maxPlayers;
+
+        VoiceChannel channel = jda.getVoiceChannelById(channelId);
+        if (channel == null) return;
+        if (channel.getName().equals(message)) {
+            lastPlayerCount = playerCount;
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        boolean firstJoin = lastPlayerCount == 0 && playerCount > 0;
+        boolean lastLeave = lastPlayerCount > 0 && playerCount == 0;
+        // never request more than 2 renames per 10 minutes
+        if (now - previousRename < TEN_MINUTES) {
+            getLogger().info("voice channel rename cooldown active");
+            return;
+        }
+        // prioritize first join and last leave
+        if (!firstJoin && !lastLeave && now - lastRename < FIVE_MINUTES) return;
+
+        previousRename = lastRename;
+        lastRename = now;
+        lastPlayerCount = playerCount;
+
+        channel.getManager().setName(message).queue();
+    }
+
+    private void updateStatus() {
+        updatePlayerList();
+        updateVoiceChannel();
     }
 
     @Override
@@ -82,19 +136,26 @@ public class MeizhuangLink extends JavaPlugin implements Listener {
             return;
         }
         jda = JDABuilder.createLight(token)
-                // add listener to call updatePlayerList since jda connects asynchronously
+                // add listener to call updateStatus since jda connects asynchronously
                 .addEventListeners(new ListenerAdapter() {
                     @Override
                     public void onReady(ReadyEvent event) {
                         getServer().getScheduler().runTask(
                                 MeizhuangLink.this,
-                                MeizhuangLink.this::updatePlayerList
+                                MeizhuangLink.this::updateStatus
                         );
                     }
                 })
                 .build();
 
         getServer().getPluginManager().registerEvents(this, this);
+
+        // every 300 ticks attempt updateVoiceChannel
+        getServer().getScheduler().runTaskTimer(this, () -> {
+            if (jda.getStatus() == JDA.Status.CONNECTED) {
+                updateVoiceChannel();
+            }
+        }, 300L, 300L);
     }
 
     @Override
@@ -115,7 +176,7 @@ public class MeizhuangLink extends JavaPlugin implements Listener {
         String message = "`" + playerName + "` has entered my palace . . . (" + playerCount + "/" + maxPlayers + " online)";
         sendNotification(message);
 
-        updatePlayerList();
+        updateStatus();
     }
 
     @EventHandler
@@ -127,9 +188,9 @@ public class MeizhuangLink extends JavaPlugin implements Listener {
         String message = "`" + playerName + "` has left my palace . . . (" + playerCount + "/" + maxPlayers + " online)";
         sendNotification(message);
 
-        // schedule updatePlayerList for next server tick so that the player list will be updated
+        // schedule updateStatus for next server tick so that the player list will be updated
         getServer().getScheduler().runTask(this, () -> {
-            updatePlayerList();
+            updateStatus();
         });
     }
 }

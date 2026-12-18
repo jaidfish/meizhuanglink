@@ -2,4 +2,5 @@ discord:
   bot-token: ""
   status-channel-id: ""
   notifications-channel-id: ""
+  voice-channel-id: ""
   status-message-id: ""

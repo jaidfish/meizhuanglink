@@ -1,5 +1,5 @@
 name: meizhuanglink
-version: '1.0.0'
+version: '1.1.0'
 main: dev.jaidfish.meizhuanglink.MeizhuangLink
 api-version: '26.3'
 author: jaidfish
