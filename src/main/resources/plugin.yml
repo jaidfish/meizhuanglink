@@ -1,0 +1,8 @@
+name: meizhuanglink
+version: '1.0.0'
+main: dev.jaidfish.meizhuanglink.MeizhuangLink
+api-version: '26.3'
+author: jaidfish
+description: sister meizhuang minecraft server discord integration
+libraries:
+  - net.dv8tion:JDA:6.8.0

@@ -1,0 +1,5 @@
+discord:
+  bot-token: ""
+  status-channel-id: ""
+  notifications-channel-id: ""
+  status-message-id: ""
