@@ -2,6 +2,7 @@ package dev.jaidfish.meizhuanglink;
 
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
+import net.dv8tion.jda.api.entities.Activity;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import net.dv8tion.jda.api.entities.channel.concrete.VoiceChannel;
 import net.dv8tion.jda.api.events.session.ReadyEvent;
@@ -23,6 +24,8 @@ public class MeizhuangLink extends JavaPlugin implements Listener {
     private long lastRename = 0;
     private long previousRename = 0;
     private int lastPlayerCount = 0;
+
+    private int lastActivityCount = -1;
 
     private static final long FIVE_MINUTES = 305_000L;
     private static final long TEN_MINUTES = 610_000L;
@@ -119,6 +122,18 @@ public class MeizhuangLink extends JavaPlugin implements Listener {
         channel.getManager().setName(message).queue();
     }
 
+    private void updateActivity() {
+        int playerCount = getServer().getOnlinePlayers().size();
+        int maxPlayers = getServer().getMaxPlayers();
+
+        if (playerCount == lastActivityCount) return;
+
+        jda.getPresence().setActivity(
+                Activity.customStatus(playerCount + "/" + maxPlayers + " players online")
+        );
+        lastActivityCount = playerCount;
+    }
+
     private void updateStatus() {
         updatePlayerList();
         updateVoiceChannel();
@@ -156,6 +171,13 @@ public class MeizhuangLink extends JavaPlugin implements Listener {
                 updateVoiceChannel();
             }
         }, 300L, 300L);
+
+        // every 100 ticks attempt updateActivity
+        getServer().getScheduler().runTaskTimer(this, () -> {
+            if (jda.getStatus() == JDA.Status.CONNECTED) {
+                updateActivity();
+            }
+        }, 100L, 100L);
     }
 
     @Override
